@@ -103,25 +103,28 @@ jobs:
           requests
           tiktoken
           transformers
-          lm-eval[api]
+          lm-eval[api]==0.4.13
           EOF
 
           if [ -f bundle/opencompass/requirements/api.txt ]; then
             pip download -r bundle/opencompass/requirements/api.txt \
               -d bundle/wheels \
+              --no-cache-dir \
               --only-binary=:all: \
-              --no-cache-dir
+              --no-binary=sqlitedict,black
           else
             pip download -r bundle/opencompass/requirements.txt \
               -d bundle/wheels \
+              --no-cache-dir \
               --only-binary=:all: \
-              --no-cache-dir
+              --no-binary=sqlitedict,black
           fi
 
           pip download -r bundle/requirements-offline.txt \
             -d bundle/wheels \
+            --no-cache-dir \
             --only-binary=:all: \
-            --no-cache-dir
+            --no-binary=sqlitedict,black
 
       - name: Add endpoint config and offline installer
         run: |
@@ -157,7 +160,7 @@ jobs:
           test -d bundle/data/hf/openai__gsm8k
           test -d bundle/data/hf/openai__openai_humaneval
           test -d bundle/data/hf/lukaemon__bbh
-          test "$(find bundle/wheels -name '*.whl' | wc -l)" -gt 0
+          test "$(find bundle/wheels -name '*.whl' -o -name '*.tar.gz' | wc -l)" -gt 0
 
       - name: Package artifact
         run: |
