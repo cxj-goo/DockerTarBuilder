@@ -18,6 +18,7 @@ jobs:
     env:
       HF_HOME: ${{ github.workspace }}/hf_cache
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_HUB_DISABLE_XET: "1"
 
     steps:
       - name: Checkout repository
@@ -71,7 +72,7 @@ jobs:
               "ceval/ceval-exam",
               "haonan-li/cmmlu",
               "openai/gsm8k",
-              "openai_humaneval",
+              "openai/openai_humaneval",
               "lukaemon/bbh",
           ]
 
@@ -154,7 +155,7 @@ jobs:
           test -d bundle/data/hf/ceval__ceval-exam
           test -d bundle/data/hf/haonan-li__cmmlu
           test -d bundle/data/hf/openai__gsm8k
-          test -d bundle/data/hf/openai_humaneval
+          test -d bundle/data/hf/openai__openai_humaneval
           test -d bundle/data/hf/lukaemon__bbh
           test "$(find bundle/wheels -name '*.whl' | wc -l)" -gt 0
 
