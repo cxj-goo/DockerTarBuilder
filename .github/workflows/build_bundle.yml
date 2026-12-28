@@ -1,44 +1,64 @@
 name: build-eval-bundle
+
 on:
   workflow_dispatch:
     inputs:
       opencompass_ref:
-        description: OpenCompass git ref
-        default: main
+        description: "OpenCompass git ref"
+        required: false
+        default: "main"
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     env:
       HF_HOME: ${{ github.workspace }}/hf_cache
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zstd unzip curl git
 
       - name: Require HF token for GPQA
-        run: test -n "$HF_TOKEN"
+        run: |
+          test -n "$HF_TOKEN"
 
-      - name: Prepare bundle dirs
-        run: mkdir -p bundle/{data,data/hf,wheels,configs,scripts}
+      - name: Prepare bundle directories
+        run: |
+          mkdir -p bundle/data
+          mkdir -p bundle/data/hf
+          mkdir -p bundle/wheels
+          mkdir -p bundle/configs
+          mkdir -p bundle/scripts
 
       - name: Clone OpenCompass
         run: |
           git clone --depth 1 --branch "${{ inputs.opencompass_ref }}" \
-            https://github.com/open-compass/opencompass.git bundle/opencompass
+            https://github.com/open-compass/opencompass.git \
+            bundle/opencompass
 
       - name: Download OpenCompassData-core
         run: |
           curl -fL -o bundle/data/OpenCompassData-core.zip \
-            https://opencompass.oss-cn-shanghai.aliyuncs.com/datasets/data/OpenCompassData-core-20240207.zip
+            https://github.com/open-compass/opencompass/releases/download/0.2.2.rc1/OpenCompassData-core-20240207.zip
           unzip -q bundle/data/OpenCompassData-core.zip \
             -d bundle/data/OpenCompassData-core
 
-      - name: Snapshot all required HF datasets
+      - name: Snapshot required Hugging Face datasets
         run: |
           python -m pip install -q huggingface_hub
           python - <<'PY'
@@ -54,6 +74,7 @@ jobs:
               "openai_humaneval",
               "lukaemon/bbh",
           ]
+
           for repo in repos:
               dst = "bundle/data/hf/" + repo.replace("/", "__")
               snapshot_download(
@@ -65,7 +86,7 @@ jobs:
               print("OK", repo, dst)
           PY
 
-      - name: Download offline wheels
+      - name: Download offline Python wheels
         run: |
           cat > bundle/requirements-offline.txt <<'EOF'
           huggingface_hub
@@ -86,22 +107,29 @@ jobs:
 
           if [ -f bundle/opencompass/requirements/api.txt ]; then
             pip download -r bundle/opencompass/requirements/api.txt \
-              -d bundle/wheels --only-binary=:all: --no-cache-dir
+              -d bundle/wheels \
+              --only-binary=:all: \
+              --no-cache-dir
           else
             pip download -r bundle/opencompass/requirements.txt \
-              -d bundle/wheels --only-binary=:all: --no-cache-dir
+              -d bundle/wheels \
+              --only-binary=:all: \
+              --no-cache-dir
           fi
 
           pip download -r bundle/requirements-offline.txt \
-            -d bundle/wheels --only-binary=:all: --no-cache-dir
+            -d bundle/wheels \
+            --only-binary=:all: \
+            --no-cache-dir
 
-      - name: Add config and runner placeholders
+      - name: Add endpoint config and offline installer
         run: |
           cat > bundle/configs/model_endpoints.yaml <<'EOF'
           qwen:
             api_base: "http://REPLACE_ME/v1"
             api_key: "EMPTY"
             model: "Qwen3.8-Flash-Next"
+
           deepseek:
             api_base: "http://REPLACE_ME/v1"
             api_key: "EMPTY"
@@ -110,13 +138,14 @@ jobs:
 
           cat > bundle/scripts/install_offline.sh <<'EOF'
           #!/usr/bin/env bash
-          set -e
+          set -euo pipefail
+          cd "$(dirname "$0")/.."
           pip install --no-index --find-links=wheels -r requirements-offline.txt
           EOF
 
           chmod +x bundle/scripts/install_offline.sh
 
-      - name: Verify and package
+      - name: Verify bundle contents
         run: |
           test -d bundle/opencompass
           test -d bundle/data/OpenCompassData-core
@@ -125,15 +154,19 @@ jobs:
           test -d bundle/data/hf/ceval__ceval-exam
           test -d bundle/data/hf/haonan-li__cmmlu
           test -d bundle/data/hf/openai__gsm8k
-          test -d bundle/data/hf/openai__humaneval
+          test -d bundle/data/hf/openai_humaneval
           test -d bundle/data/hf/lukaemon__bbh
           test "$(find bundle/wheels -name '*.whl' | wc -l)" -gt 0
 
+      - name: Package artifact
+        run: |
           tar --zstd -cf eval-bundle.tar.zst -C bundle .
           sha256sum eval-bundle.tar.zst > eval-bundle.tar.zst.sha256
           ls -lh eval-bundle.tar.zst
+          cat eval-bundle.tar.zst.sha256
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
         with:
           name: eval-bundle
           path: |
