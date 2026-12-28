@@ -111,20 +111,20 @@ jobs:
               -d bundle/wheels \
               --no-cache-dir \
               --only-binary=:all: \
-              --no-binary=sqlitedict,black
+              --no-binary=sqlitedict,black,word2number
           else
             pip download -r bundle/opencompass/requirements.txt \
               -d bundle/wheels \
               --no-cache-dir \
               --only-binary=:all: \
-              --no-binary=sqlitedict,black
+              --no-binary=sqlitedict,black,word2number
           fi
 
           pip download -r bundle/requirements-offline.txt \
             -d bundle/wheels \
             --no-cache-dir \
             --only-binary=:all: \
-            --no-binary=sqlitedict,black
+            --no-binary=sqlitedict,black,word2number
 
       - name: Add endpoint config and offline installer
         run: |
@@ -160,7 +160,7 @@ jobs:
           test -d bundle/data/hf/openai__gsm8k
           test -d bundle/data/hf/openai__openai_humaneval
           test -d bundle/data/hf/lukaemon__bbh
-          test "$(find bundle/wheels -name '*.whl' -o -name '*.tar.gz' | wc -l)" -gt 0
+          test "$(find bundle/wheels -name '*.whl' -o -name '*.tar.gz' -o -name '*.zip' | wc -l)" -gt 0
 
       - name: Package artifact
         run: |
